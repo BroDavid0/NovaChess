@@ -1,0 +1,14 @@
+{
+  "name": "novachess",
+  "version": "1.1.0",
+  "description": "NovaChess — play chess vs Stockfish or a friend online",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test-rules.mjs && node test-server.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

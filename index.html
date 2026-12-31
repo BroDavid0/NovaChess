@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NovaChess — Play Chess vs the Computer</title>
+  <meta name="description" content="NovaChess: a free chess web app. Play against Stockfish at three levels, with full rules, move hints and sounds." />
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="logo.svg" alt="NovaChess logo" class="brand-logo" />
+      <div class="brand-text">
+        <span class="brand-name">NovaChess</span>
+        <span class="brand-tagline">Play chess against the machine</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="engine-status" class="engine-status" title="Engine status">engine: loading…</span>
+      <button id="btn-settings" class="btn btn-icon" title="Board &amp; piece settings">⚙</button>
+      <div id="account-area" class="account-area"></div>
+      <button id="btn-newgame-top" class="btn btn-primary">New Game</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="board-area">
+      <div class="player-strip" id="strip-top">
+        <div class="player-info">
+          <span class="avatar avatar-engine">🤖</span>
+          <span class="player-name" id="name-top">Stockfish</span>
+          <span class="elo-badge" id="elo-top"></span>
+          <span class="clock hidden" id="clock-top">--:--</span>
+        </div>
+        <div class="captured" id="captured-top"></div>
+      </div>
+
+      <div class="board-row">
+        <div id="eval-bar" class="eval-bar hidden" title="Stockfish evaluation (white's share)">
+          <div id="eval-fill" class="eval-fill"></div>
+        </div>
+        <div class="board-wrap">
+          <div id="board" class="board" aria-label="Chess board"></div>
+          <svg id="arrow-layer" class="arrow-layer" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+          <div id="drag-layer" class="drag-layer"></div>
+        </div>
+      </div>
+
+      <div id="analysis-controls" class="analysis-controls hidden">
+        <button id="an-first" class="btn an-btn" title="Go to start">⏮</button>
+        <button id="an-prev" class="btn an-btn" title="Previous move">◀</button>
+        <button id="an-next" class="btn an-btn" title="Next move">▶</button>
+        <button id="an-last" class="btn an-btn" title="Go to end">⏭</button>
+        <span class="an-info"><b id="an-eval">–</b> <span id="an-best"></span> <span id="an-verdict" class="an-verdict"></span></span>
+        <button id="an-close" class="btn" title="Leave analysis">✕ Close analysis</button>
+      </div>
+
+      <div class="player-strip" id="strip-bottom">
+        <div class="player-info">
+          <span class="avatar avatar-you">🙂</span>
+          <span class="player-name" id="name-bottom">You</span>
+          <span class="elo-badge" id="elo-bottom"></span>
+          <span class="clock hidden" id="clock-bottom">--:--</span>
+        </div>
+        <div class="captured" id="captured-bottom"></div>
+      </div>
+
+      <div id="status-bar" class="status-bar">Welcome! Choose your settings and start a new game.</div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="panel controls-panel">
+        <h2 class="panel-title">Game</h2>
+        <div class="controls">
+          <button id="btn-undo" class="btn local-only" title="Take back the last move">⤺ Undo</button>
+          <button id="btn-hint" class="btn local-only" title="Get a hint from the engine">💡 Hint</button>
+          <button id="btn-draw" class="btn online-only hidden" title="Offer a draw">½ Draw</button>
+          <button id="btn-resign" class="btn online-only hidden" title="Resign the game">🏳 Resign</button>
+          <button id="btn-newgame" class="btn btn-primary" title="Start a new game">＋ New Game</button>
+        </div>
+        <div class="settings-summary" id="settings-summary"></div>
+      </div>
+      <div id="an-summary" class="panel an-summary hidden"></div>
+      <div class="panel movelist-panel">
+        <h2 class="panel-title">Moves</h2>
+        <div id="movelist" class="movelist"><div class="movelist-empty">No moves yet</div></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Setup modal -->
+  <div id="setup-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <button id="btn-setup-close" class="modal-close" title="Close — you can start a game any time from the New Game button">✕</button>
+      <div class="modal-logo"><img src="logo.svg" alt="" /></div>
+      <h1 class="modal-title">New Game</h1>
+      <p class="modal-sub">Play against Stockfish — or a friend online.</p>
+
+      <div class="tabs">
+        <button class="tab-btn selected" data-tab="computer">🤖 vs Computer</button>
+        <button class="tab-btn" data-tab="online">👥 Play a Friend</button>
+      </div>
+
+      <!-- vs computer -->
+      <div id="tab-computer" class="tab-pane">
+        <div class="setup-group">
+          <label class="setup-label">Play as</label>
+          <div class="seg" id="seg-color">
+            <button class="seg-btn selected" data-value="white">♔ White</button>
+            <button class="seg-btn" data-value="random">🎲 Random</button>
+            <button class="seg-btn" data-value="black">♚ Black</button>
+          </div>
+        </div>
+
+        <div class="setup-group">
+          <label class="setup-label">Difficulty</label>
+          <div class="seg" id="seg-level">
+            <button class="seg-btn selected" data-value="beginner">Beginner · 400</button>
+            <button class="seg-btn" data-value="intermediate">Intermediate · 1200</button>
+            <button class="seg-btn" data-value="advanced">Advanced · 2000</button>
+          </div>
+        </div>
+
+        <div class="setup-group">
+          <label class="setup-label">Time control</label>
+          <div class="seg" id="seg-tc-local">
+            <button class="seg-btn selected" data-value="none">∞ No clock</button>
+            <button class="seg-btn" data-value="1+0">1 min</button>
+            <button class="seg-btn" data-value="3+2">3 + 2</button>
+            <button class="seg-btn" data-value="10+0">10 min</button>
+          </div>
+        </div>
+
+        <button id="btn-start" class="btn btn-primary btn-big">Start Game</button>
+      </div>
+
+      <!-- online -->
+      <div id="tab-online" class="tab-pane hidden">
+        <div class="setup-group">
+          <label class="setup-label">Time control</label>
+          <div class="seg" id="seg-tc">
+            <button class="seg-btn" data-value="1+0">1 min</button>
+            <button class="seg-btn selected" data-value="3+2">3 + 2</button>
+            <button class="seg-btn" data-value="10+0">10 min</button>
+          </div>
+        </div>
+
+        <div class="setup-group">
+          <label class="setup-label">Play as</label>
+          <div class="seg" id="seg-color-online">
+            <button class="seg-btn selected" data-value="w">♔ White</button>
+            <button class="seg-btn" data-value="random">🎲 Random</button>
+            <button class="seg-btn" data-value="b">♚ Black</button>
+          </div>
+        </div>
+
+        <button id="btn-create" class="btn btn-primary btn-big">Create Game</button>
+
+        <div id="online-waiting" class="online-waiting hidden">
+          <p class="waiting-title">Waiting for your friend…</p>
+          <p class="waiting-hint">Send them this link:</p>
+          <div class="link-box">
+            <input id="game-link" type="text" readonly />
+            <button id="btn-copy-link" class="btn" title="Copy link">📋</button>
+          </div>
+          <p class="waiting-hint">…or give them this code: <b id="game-code">----</b></p>
+          <button id="btn-cancel-wait" class="btn">Cancel</button>
+        </div>
+
+        <div id="online-join" class="online-join hidden">
+          <p class="waiting-title">Joining game…</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Incoming draw offer -->
+  <div id="draw-modal" class="modal-backdrop hidden">
+    <div class="modal modal-small">
+      <h1 class="modal-title">Draw offer</h1>
+      <p class="modal-sub">Your opponent offers a draw. Do you accept?</p>
+      <div class="promo-choices" style="margin-top: 6px;">
+        <button id="btn-draw-accept" class="btn btn-primary">Accept</button>
+        <button id="btn-draw-decline" class="btn">Decline</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Promotion modal -->
+  <div id="promo-modal" class="modal-backdrop hidden">
+    <div class="modal modal-small">
+      <h1 class="modal-title">Promote pawn to</h1>
+      <div class="promo-choices" id="promo-choices"></div>
+    </div>
+  </div>
+
+  <!-- Game over modal -->
+  <div id="gameover-modal" class="modal-backdrop hidden">
+    <div class="modal modal-small">
+      <h1 class="modal-title" id="gameover-title">Game Over</h1>
+      <p class="modal-sub" id="gameover-reason"></p>
+      <button id="btn-rematch-online" class="btn btn-primary btn-big hidden">🔁 Rematch</button>
+      <button id="btn-analyze" class="btn btn-big">🔍 Analyze game</button>
+      <button id="btn-rematch" class="btn btn-big">New Game</button>
+    </div>
+  </div>
+
+  <!-- Front page -->
+  <div id="home-view" class="home-view hidden">
+    <div class="home-inner">
+      <button id="btn-home-close" class="btn home-back">← Back</button>
+      <div class="home-hero">
+        <img src="logo.svg" alt="NovaChess logo" class="home-logo" />
+        <h1 class="home-title">NovaChess</h1>
+        <p class="home-tagline">Play chess against the machine — or a friend, live.</p>
+        <div class="home-ctas">
+          <button id="btn-home-computer" class="btn btn-primary btn-big">🤖 Play vs Computer</button>
+          <button id="btn-home-online" class="btn btn-big">👥 Play a Friend</button>
+        </div>
+        <div class="home-account">
+          <div id="home-account-buttons" class="home-account"></div>
+          <button id="btn-home-settings" class="btn btn-dim" title="Board, pieces &amp; sounds">⚙ Settings</button>
+        </div>
+      </div>
+      <div class="home-features">
+        <div class="feature-card">
+          <span class="feature-icon">🤖</span>
+          <h3>Stockfish 17 engine</h3>
+          <p>Three levels from Beginner (400) to Advanced (2000) — full rules, hints and undo.</p>
+        </div>
+        <div class="feature-card">
+          <span class="feature-icon">👥</span>
+          <h3>Online with friends</h3>
+          <p>Create a game, share the link and play live with timers: 1 min, 3+2 or 10 min.</p>
+        </div>
+        <div class="feature-card">
+          <span class="feature-icon">📈</span>
+          <h3>Accounts &amp; Elo</h3>
+          <p>Sign up to get an Elo rating, a profile page and your full game history.</p>
+        </div>
+        <div class="feature-card">
+          <span class="feature-icon">🔍</span>
+          <h3>Game analysis</h3>
+          <p>Replay any finished game with a live evaluation bar and best-move hints.</p>
+        </div>
+      </div>
+      <p class="home-footer">Built with chess.js and Stockfish · NovaChess</p>
+    </div>
+  </div>
+
+  <!-- Auth modal (log in / sign up) -->
+  <div id="auth-modal" class="modal-backdrop hidden">
+    <div class="modal modal-small">
+      <h1 class="modal-title" id="auth-title">Welcome back</h1>
+      <p class="modal-sub">Accounts track your Elo and game history. Guests can still play — just close this dialog.</p>
+      <div class="tabs">
+        <button class="tab-btn selected" data-auth="login">Log in</button>
+        <button class="tab-btn" data-auth="signup">Sign up</button>
+      </div>
+      <div class="setup-group">
+        <label class="setup-label">Username</label>
+        <input id="auth-username" class="auth-input" type="text" maxlength="16" autocomplete="username" placeholder="3–16 letters, numbers, _" />
+      </div>
+      <div class="setup-group">
+        <label class="setup-label">Password</label>
+        <input id="auth-password" class="auth-input" type="password" maxlength="100" autocomplete="current-password" placeholder="At least 4 characters" />
+      </div>
+      <p id="auth-error" class="auth-error"></p>
+      <button id="btn-auth-submit" class="btn btn-primary btn-big">Log in</button>
+      <button id="btn-auth-close" class="btn btn-big" style="margin-top:8px;">Play as guest</button>
+    </div>
+  </div>
+
+  <!-- Profile page -->
+  <div id="profile-view" class="profile-view hidden">
+    <div class="profile-inner">
+      <button id="btn-profile-close" class="btn">← Back</button>
+      <div id="profile-body"></div>
+    </div>
+  </div>
+
+  <!-- Settings (board theme, pieces, sounds) -->
+  <div id="settings-view" class="settings-view hidden">
+    <div class="settings-inner">
+      <div class="settings-head">
+        <h1 class="modal-title">⚙ Settings</h1>
+        <button id="btn-settings-close" class="btn">← Back</button>
+      </div>
+      <div class="settings-section">
+        <h2 class="panel-title">Board theme</h2>
+        <div id="theme-grid" class="swatch-grid"></div>
+      </div>
+      <div class="settings-section">
+        <h2 class="panel-title">Piece set</h2>
+        <div id="piece-grid" class="swatch-grid"></div>
+      </div>
+      <div class="settings-section">
+        <h2 class="panel-title">Sounds</h2>
+        <button id="sound-toggle" class="btn toggle-btn"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit profile modal -->
+  <div id="edit-profile-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h1 class="modal-title">Edit profile</h1>
+      <div class="setup-group" style="text-align:left;">
+        <label class="setup-label">Bio</label>
+        <textarea id="edit-bio" class="auth-input" rows="3" maxlength="200" placeholder="Tell your opponents something about yourself…"></textarea>
+      </div>
+      <div class="setup-group" style="text-align:left;">
+        <label class="setup-label">Profile picture</label>
+        <div class="avatar-pic-row">
+          <span id="edit-avatar-preview" class="avatar-pic-preview"></span>
+          <label class="btn btn-dim" for="edit-avatar-file">📁 Upload picture</label>
+          <input type="file" id="edit-avatar-file" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden" />
+          <button id="btn-avatar-remove" class="btn btn-dim">✕ Remove</button>
+        </div>
+        <p class="waiting-hint">Optional — falls back to your avatar color.</p>
+      </div>
+      <div class="setup-group" style="text-align:left;">
+        <label class="setup-label">Avatar color</label>
+        <div id="edit-avatar-colors" class="avatar-swatches"></div>
+      </div>
+      <button id="btn-edit-save" class="btn btn-primary btn-big">Save</button>
+      <button id="btn-edit-cancel" class="btn btn-big" style="margin-top:8px;">Cancel</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
