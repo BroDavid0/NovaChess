@@ -71,16 +71,20 @@ cards. Reachable any time by clicking the NovaChess logo/name in the top bar.
   not a generic "You"
 - Time controls with increments; resign, draw offer/decline, rematch with
   swapped colors
+- **Premoves**: queue one move while your opponent is thinking, see its arrow,
+  and have it play automatically when legal; it cancels if the position changes
+- Join a friend by shared link, `?g=CODE` link, or by typing the 5-character code
 - Pressing **New Game** during a live game loses it by abandonment
 
 **Accounts (optional — guests can play everything)**
-- Sign up / log in (passwords hashed with scrypt, sessions persist)
+- Sign up / log in (passwords hashed with scrypt locally and PBKDF2 on Cloudflare; sessions persist)
 - Elo rating (K=32, start 1200) for online games; guests are unrated
 - Profile page: rating, W/L/D record, full game history with rating changes,
   expandable move lists and a per-game **Analyze** button
 - **Profile customization**: write a short bio, pick from 8 avatar colors
-  and **upload a profile picture** (stored server-side, shown in the
-  header, your profile and next to your name during games)
+  and **upload a profile picture** from Edit profile or by clicking your
+  profile photo; images are cropped, resized, stored server-side and shown in
+  the header, profile and during games, with visible upload/save errors
 - Game-over dialogs show your rating change
 
 **Game analysis (chess.com-style game review)**
@@ -90,6 +94,9 @@ cards. Reachable any time by clicking the NovaChess logo/name in the top bar.
   **Brilliant !!**, **Great find**, **Best ★**, **Excellent ✓**,
   **Good**, **Book 📖**, **Inaccuracy ?!**, **Mistake ?**, **Blunder ??**
   or **Forced** — shown as colored badges next to each move in the list
+- **Chess.com-style stickers**: an animated classification sticker appears on
+  the destination square, with sticker icons in the move-list badges, review
+  summary and verdict banner
 - Verdict banner under the board: the move's classification and, for
   mistakes, what the best move was
 - Per-side **accuracy %** (chess.com-style win% formula) with a count of

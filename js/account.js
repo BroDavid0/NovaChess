@@ -48,14 +48,18 @@ export const account = {
   },
 
   async req(url, body) {
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...this.headers() },
-      body: JSON.stringify(body || {}),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) return { error: data.error || 'Request failed' };
-    return data;
+    try {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...this.headers() },
+        body: JSON.stringify(body || {}),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) return { error: data.error || 'Request failed' };
+      return data;
+    } catch {
+      return { error: 'Could not reach the server. Please try again.' };
+    }
   },
 
   async signup(username, password) {
@@ -229,9 +233,14 @@ export async function openProfile(username) {
 
   $('profile-body').innerHTML = `
     <div class="profile-head">
+      ${mine ? `
+      <button type="button" id="btn-change-avatar" class="profile-avatar-ring avatar-edit-btn" style="background:${avatarStyle(user)}" title="Change profile picture">
+        <span class="profile-avatar">${avatarInner(user)}</span>
+        <span class="avatar-camera" aria-hidden="true">📷</span>
+      </button>` : `
       <div class="profile-avatar-ring" style="background:${avatarStyle(user)}">
         <span class="profile-avatar">${avatarInner(user)}</span>
-      </div>
+      </div>`}
       <div class="profile-id">
         <div class="profile-name-row">
           <h1 class="profile-name">${user.username}</h1>
@@ -255,6 +264,7 @@ export async function openProfile(username) {
 
   if (mine) {
     $('btn-edit-profile').addEventListener('click', () => openEditProfile(user));
+    $('btn-change-avatar').addEventListener('click', () => openEditProfile(user));
   }
 
   // analyze button per game (stops the row's expand toggle)
@@ -295,7 +305,15 @@ function escapeHtml(s) {
 }
 
 /* ================= profile customization ================= */
+function setEditError(message) {
+  const el = $('edit-profile-error');
+  if (!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('hidden', !message);
+}
+
 function openEditProfile(user) {
+  setEditError('');
   $('edit-bio').value = user.bio || '';
   window.__novaEditAvatar = user.avatarColor || 'violet';
   window.__novaEditAvatarPic = undefined; // undefined = unchanged, null = removed
@@ -330,13 +348,20 @@ function renderAvatarPreview(pic) {
 }
 
 async function saveProfileEdits() {
+  setEditError('');
   const body = {
     bio: $('edit-bio').value,
     avatarColor: window.__novaEditAvatar,
   };
   if (window.__novaEditAvatarPic !== undefined) body.avatar = window.__novaEditAvatarPic;
+  const saveBtn = $('btn-edit-save');
+  saveBtn.disabled = true;
   const r = await account.req('/api/profile/update', body);
-  if (r.error) return;
+  saveBtn.disabled = false;
+  if (r.error) {
+    setEditError(r.error);
+    return;
+  }
   account.user = { ...account.user, ...r.user };
   account.renderHeader();
   $('edit-profile-modal').classList.add('hidden');
@@ -360,19 +385,37 @@ export function initAccount() {
   $('btn-edit-cancel').addEventListener('click', () => $('edit-profile-modal').classList.add('hidden'));
   // profile picture: upload (downscaled to 96x96) or remove
   $('edit-avatar-file').addEventListener('change', (e) => {
+    setEditError('');
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setEditError('Please choose an image file.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setEditError('That picture is too large. Choose one under 15 MB.');
+      e.target.value = '';
+      return;
+    }
     const img = new Image();
     img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = c.height = 96;
-      const s = Math.min(img.width, img.height);
-      c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 96, 96);
-      window.__novaEditAvatarPic = c.toDataURL('image/png');
-      renderAvatarPreview(window.__novaEditAvatarPic);
+      try {
+        const c = document.createElement('canvas');
+        c.width = c.height = 96;
+        const s = Math.min(img.width, img.height);
+        c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 96, 96);
+        window.__novaEditAvatarPic = c.toDataURL('image/png');
+        renderAvatarPreview(window.__novaEditAvatarPic);
+      } catch {
+        setEditError('That picture could not be processed. Try another image.');
+      }
       URL.revokeObjectURL(img.src);
     };
-    img.onerror = () => URL.revokeObjectURL(img.src);
+    img.onerror = () => {
+      URL.revokeObjectURL(img.src);
+      setEditError('That picture could not be read. Try another image.');
+    };
     img.src = URL.createObjectURL(file);
   });
   $('btn-avatar-remove').addEventListener('click', () => {

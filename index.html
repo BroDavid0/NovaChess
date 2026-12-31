@@ -44,6 +44,7 @@
         <div class="board-wrap">
           <div id="board" class="board" aria-label="Chess board"></div>
           <svg id="arrow-layer" class="arrow-layer" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+          <div id="review-sticker" class="review-sticker hidden"></div>
           <div id="drag-layer" class="drag-layer"></div>
         </div>
       </div>
@@ -157,6 +158,10 @@
         </div>
 
         <button id="btn-create" class="btn btn-primary btn-big">Create Game</button>
+        <div class="join-code-row">
+          <input id="join-code" type="text" maxlength="5" placeholder="Game code" autocomplete="off" spellcheck="false" />
+          <button id="btn-join-code" class="btn">Join game</button>
+        </div>
 
         <div id="online-waiting" class="online-waiting hidden">
           <p class="waiting-title">Waiting for your friend…</p>
@@ -325,6 +330,7 @@
         <label class="setup-label">Avatar color</label>
         <div id="edit-avatar-colors" class="avatar-swatches"></div>
       </div>
+      <p id="edit-profile-error" class="form-error hidden"></p>
       <button id="btn-edit-save" class="btn btn-primary btn-big">Save</button>
       <button id="btn-edit-cancel" class="btn btn-big" style="margin-top:8px;">Cancel</button>
     </div>

@@ -151,6 +151,46 @@ body {
 .arrow-layer line, .arrow-layer circle, .arrow-layer polygon, .arrow-layer path {
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
 }
+
+/* chess.com-style review sticker shown on the destination square */
+.review-sticker {
+  position: absolute;
+  z-index: 9;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px 5px 6px;
+  border-radius: 999px;
+  background: rgba(18, 21, 17, 0.94);
+  border: 2px solid currentColor;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  animation: review-sticker-pop 0.28s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.review-sticker.hidden { display: none; }
+.review-sticker .sticker-icon {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  background: currentColor;
+  color: #14170f;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.18);
+}
+.review-sticker .sticker-label { color: #fff; }
+@keyframes review-sticker-pop {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.55) rotate(-7deg); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0); }
+}
 .drag-piece {
   position: fixed;
   width: calc(var(--board-size) / 8 * 0.86);
@@ -380,6 +420,30 @@ body {
 }
 .link-box input:focus { outline: none; border-color: var(--accent); }
 .link-box .btn { padding: 8px 10px; }
+.join-code-row { display: flex; gap: 6px; margin-top: 10px; }
+.join-code-row input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.join-code-row input:focus { outline: none; border-color: var(--accent); }
+.form-error {
+  color: #ff8a73;
+  background: rgba(224, 60, 60, 0.1);
+  border: 1px solid rgba(224, 60, 60, 0.28);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  margin: 8px 0;
+}
+.form-error.hidden { display: none; }
 .online-join { margin-top: 16px; }
 
 /* online-only / local-only control visibility */
@@ -502,18 +566,34 @@ body.mode-analysis .local-only { display: none; }
 
 /* ---------- Game review (chess.com style) ---------- */
 .cls-badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
   margin-left: 4px;
   padding: 0 4px;
   border: 1px solid;
-  border-radius: 5px;
+  border-radius: 999px;
   font-size: 10.5px;
   font-weight: 800;
   line-height: 1.5;
   vertical-align: 1px;
   background: rgba(0, 0, 0, 0.25);
 }
-.an-verdict { font-weight: 800; font-size: 13.5px; white-space: nowrap; }
+.cls-badge::before { content: attr(data-icon); font-size: 10px; line-height: 1; }
+.an-verdict { font-weight: 800; font-size: 13.5px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.verdict-sticker {
+  display: inline-flex; width: 20px; height: 20px; border-radius: 50%;
+  align-items: center; justify-content: center; font-size: 13px;
+  background: currentColor; color: #14170f; flex: none;
+}
+.verdict-sticker::before { content: attr(data-icon); }
+.review-sticker-mini {
+  display: inline-flex; width: 18px; height: 18px; border-radius: 50%;
+  align-items: center; justify-content: center; font-size: 11px;
+  background: var(--mini-color); color: #14170f; margin-right: 1px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.review-count { display: inline-flex; align-items: center; gap: 2px; }
 
 .an-summary { padding: 12px 14px; }
 .review-progress-label { font-size: 13px; color: var(--text-dim); margin-bottom: 8px; }
@@ -711,6 +791,27 @@ body.mode-analysis .local-only { display: none; }
   border-radius: 50%;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+.avatar-edit-btn {
+  position: relative;
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.avatar-edit-btn:hover { transform: translateY(-2px); box-shadow: 0 7px 24px rgba(0, 0, 0, 0.55); }
+.avatar-camera {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  background: var(--accent);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 .profile-name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .profile-badge {

@@ -13,16 +13,16 @@ const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
 // Classification metadata: label, badge symbol and chess.com-like colors.
 export const CLS = {
-  brilliant:   { label: 'Brilliant',    sym: '!!', color: '#26c2a3' },
-  great:       { label: 'Great find',  sym: '!',  color: '#5aab3c' },
-  best:        { label: 'Best move',   sym: '★',  color: '#96bc4b' },
-  excellent:   { label: 'Excellent',   sym: '✓',  color: '#96bc4b' },
-  good:        { label: 'Good',        sym: '✓',  color: '#b6bd2f' },
-  book:        { label: 'Book move',   sym: '📖', color: '#a88865' },
-  inaccuracy:  { label: 'Inaccuracy',  sym: '?!', color: '#f7c631' },
-  mistake:     { label: 'Mistake',     sym: '?',  color: '#e8913a' },
-  blunder:     { label: 'Blunder',     sym: '??', color: '#fa412d' },
-  forced:      { label: 'Forced',      sym: '→',  color: '#9aa3b2' },
+  brilliant:   { label: 'Brilliant',    sym: '!!', color: '#26c2a3', icon: '💎' },
+  great:       { label: 'Great find',  sym: '!',  color: '#5aab3c', icon: '🔥' },
+  best:        { label: 'Best move',   sym: '★',  color: '#96bc4b', icon: '⭐' },
+  excellent:   { label: 'Excellent',   sym: '✓',  color: '#96bc4b', icon: '✅' },
+  good:        { label: 'Good',        sym: '✓',  color: '#b6bd2f', icon: '👍' },
+  book:        { label: 'Book move',   sym: '📖', color: '#a88865', icon: '📖' },
+  inaccuracy:  { label: 'Inaccuracy',  sym: '?!', color: '#f7c631', icon: '🤔' },
+  mistake:     { label: 'Mistake',     sym: '?',  color: '#e8913a', icon: '😬' },
+  blunder:     { label: 'Blunder',     sym: '??', color: '#fa412d', icon: '💀' },
+  forced:      { label: 'Forced',      sym: '→',  color: '#9aa3b2', icon: '🎯' },
 };
 
 // small opening book (uci prefixes): moves matching these are "Book"
@@ -139,6 +139,7 @@ export const analysis = {
     state.selected = null;
     state.legalTargets = [];
     state.hintSquares = null;
+    state.premove = null;
     state.engineBusy = false;
     this.active = true;
     state.arrows = [];
@@ -146,6 +147,7 @@ export const analysis = {
     state.arrowDrag = null;
     document.body.classList.add('mode-analysis');
     closeModals();
+    this.hideSticker();
     this.render();
     this.updateEval();
     this.startReview();
@@ -167,6 +169,7 @@ export const analysis = {
     state.legalTargets = [];
     document.body.classList.remove('mode-analysis');
     $('an-summary').classList.add('hidden');
+    this.hideSticker();
     this.hooks.renderAll();
   },
 
@@ -179,6 +182,7 @@ export const analysis = {
     this.restoreEngine();
     document.body.classList.remove('mode-analysis');
     $('an-summary').classList.add('hidden');
+    this.hideSticker();
   },
 
   // put the engine back to the strength of whatever game we return to
@@ -220,6 +224,35 @@ export const analysis = {
   next() { this.goTo(this.ply + 1); },
   last() { this.goTo(this.uci.length); },
 
+  hideSticker() {
+    const el = $('review-sticker');
+    if (el) el.classList.add('hidden');
+  },
+
+  updateSticker() {
+    const el = $('review-sticker');
+    if (!el) return;
+    const r = this.review;
+    const cls = this.active && r && r.done && this.ply ? r.classes[this.ply - 1] : null;
+    const uci = this.ply ? this.uci[this.ply - 1] : null;
+    if (!cls || !uci) { el.classList.add('hidden'); return; }
+    const meta = CLS[cls];
+    if (!meta) { el.classList.add('hidden'); return; }
+    const files = 'abcdefgh';
+    const to = uci.slice(2, 4);
+    const f = files.indexOf(to[0]);
+    const rank = parseInt(to[1], 10) - 1;
+    if (f < 0 || rank < 0) { el.classList.add('hidden'); return; }
+    const white = this.hooks.state.orientation === 'w';
+    const col = white ? f : 7 - f;
+    const row = white ? 7 - rank : rank;
+    el.style.left = ((col + 0.5) / 8 * 100) + '%';
+    el.style.top = ((row + 0.5) / 8 * 100) + '%';
+    el.style.color = meta.color;
+    el.innerHTML = `<span class="sticker-icon">${meta.icon}</span><span class="sticker-label">${meta.label}</span>`;
+    el.classList.remove('hidden');
+  },
+
   render() {
     const h = this.hooks;
     h.renderAll();
@@ -229,6 +262,7 @@ export const analysis = {
     $('an-prev').disabled = this.ply === 0;
     $('an-next').disabled = this.ply === this.uci.length;
     $('an-last').disabled = this.ply === this.uci.length;
+    this.updateSticker();
   },
 
   /* ================= game review (chess.com style) ================= */
@@ -330,6 +364,7 @@ export const analysis = {
     r.done = true;
     this.renderSummary();
     this.updateEval();
+    this.updateSticker();
     this.hooks.renderAll();
   },
 
@@ -462,7 +497,7 @@ export const analysis = {
         const n = r.classes.filter((c, i) => c === k && i % 2 === (color === 'w' ? 0 : 1)).length;
         if (!n) return '';
         const m = CLS[k];
-        return `<span class="review-count" title="${m.label}"><b style="color:${m.color}">${m.sym}</b> ${n}</span>`;
+        return `<span class="review-count" title="${m.label}"><span class="review-sticker-mini" style="--mini-color:${m.color}">${m.icon}</span><b style="color:${m.color}">${m.sym}</b> ${n}</span>`;
       }).join('');
     };
     const acc = (x) => (x == null ? '–' : x + '%');
@@ -570,8 +605,9 @@ export const analysis = {
         } catch { /* ignore */ }
       }
     }
-    el.textContent = meta.label + best;
+    el.innerHTML = `<span class="verdict-sticker" data-icon="${meta.icon}" aria-hidden="true"></span><span>${meta.label}${best}</span>`;
     el.style.color = meta.color;
+    this.updateSticker();
   },
 
   showEval(score, bestUci) {

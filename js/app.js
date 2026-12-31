@@ -36,6 +36,7 @@ const state = {
   engineBusy: false,
   gameOver: false,
   pendingPromo: null,      // { from, to }
+  premove: null,           // { from, to, promotion } queued while opponent moves
   hintSquares: null,
   // online
   tc: null,                // e.g. '3+2'
@@ -81,6 +82,46 @@ function isPromotion(from, to) {
   if (!piece || piece.type !== 'p') return false;
   const rank = to[1];
   return (piece.color === 'w' && rank === '8') || (piece.color === 'b' && rank === '1');
+}
+
+function canPremove() {
+  return state.mode === 'online' && !state.gameOver && online.connected && state.opponentConnected &&
+    state.game.turn() !== state.playerColor;
+}
+
+function clearPremove() {
+  state.premove = null;
+}
+
+// A premove must look legal for our pieces now. It is re-checked after the
+// opponent actually moves, so the server remains authoritative.
+function premoveTargets(sq) {
+  if (!canPremove()) return [];
+  const piece = state.game.get(sq);
+  if (!piece || piece.color !== state.playerColor) return [];
+  const fields = state.game.fen().split(' ');
+  if (fields.length < 6) return [];
+  fields[1] = state.playerColor;
+  fields[3] = '-'; // an en passant premove is not reliable after the reply
+  try {
+    return new Chess(fields.join(' ')).moves({ square: sq, verbose: true });
+  } catch {
+    return [];
+  }
+}
+
+function tryPremove(from, to) {
+  if (!canPremove()) return false;
+  const piece = state.game.get(from);
+  if (!piece || piece.color !== state.playerColor || from === to) return false;
+  if (!premoveTargets(from).some((m) => m.to === to)) return false;
+  const target = state.game.get(to);
+  if (target && target.color === state.playerColor) return false;
+  state.premove = { from, to, promotion: isPromotion(from, to) ? 'q' : undefined };
+  clearSelection();
+  sounds.select();
+  renderAll();
+  return true;
 }
 
 /* ================= Board rendering ================= */
@@ -159,7 +200,7 @@ function lastVerboseMove() {
 
 /* ================= Drawn arrows & markers (right-click / long-press) ================= */
 // chess.com-style arrows: solid block arrows with a big head, tip at the target center
-const ARROW_COLORS = { yellow: '#f5c518', red: '#e02828', green: '#43a047', blue: '#2970d9' };
+const ARROW_COLORS = { yellow: '#f5c518', red: '#e02828', green: '#43a047', blue: '#2970d9', premove: '#f5c518' };
 
 function arrowColor(e) {
   if (e.ctrlKey || e.metaKey) return 'red';
@@ -232,6 +273,7 @@ function renderArrows() {
     html += `<polygon points="${pts.map((p) => p.join(',')).join(' ')}" fill="${color}" opacity="${op}"/>`;
   };
   for (const a of state.arrows) drawArrow(a, false);
+  if (state.premove) drawArrow({ ...state.premove, color: 'premove' }, false);
   if (state.arrowDrag && state.arrowDrag.from !== state.arrowDrag.to) drawArrow(state.arrowDrag, true);
   svg.innerHTML = html;
 }
@@ -264,7 +306,7 @@ function renderMovelist() {
       if (!c) return '';
       const m = analysis.CLS[c];
       if (!m) return '';
-      return `<span class="cls-badge" style="color:${m.color};border-color:${m.color}" title="${m.label}">${m.sym}</span>`;
+      return `<span class="cls-badge" data-icon="${m.icon}" style="color:${m.color};border-color:${m.color}" title="${m.label}">${m.sym}</span>`;
     };
     let html = '<table>';
     for (let i = 0; i < analysis.sans.length; i += 2) {
@@ -359,6 +401,8 @@ function updateStatus() {
       setStatus('Opponent disconnected — waiting for them to reconnect…');
     } else if (g.turn() === state.playerColor) {
       setStatus('Your move.');
+    } else if (state.premove) {
+      setStatus(`Premove queued: ${state.premove.from} → ${state.premove.to} — waiting for opponent…`);
     } else {
       setStatus("Opponent's move…");
     }
@@ -518,11 +562,11 @@ async function rateBotGame(winner) {
   $('gameover-reason').textContent += ` · Elo ${r.elo.after} (${d})`;
 }
 
-function tryPlayerMove(from, to) {
+function tryPlayerMove(from, to, promotion) {
   if (state.gameOver) return false;
   if (state.mode === 'online') {
     if (!online.connected || !state.opponentConnected) return false;
-    if (state.game.turn() !== state.playerColor) return false;
+    if (state.game.turn() !== state.playerColor) return tryPremove(from, to);
   } else {
     if (state.engineBusy) return false;
     if (state.game.turn() !== state.playerColor) return false;
@@ -530,7 +574,7 @@ function tryPlayerMove(from, to) {
   const piece = state.game.get(from);
   if (!piece || piece.color !== state.playerColor) return false;
 
-  if (isPromotion(from, to)) {
+  if (isPromotion(from, to) && !promotion) {
     state.pendingPromo = { from, to };
     openPromoModal();
     return true; // modal will complete the move
@@ -539,10 +583,10 @@ function tryPlayerMove(from, to) {
     // validate locally for instant feedback, but the server applies it
     const legal = state.game.moves({ verbose: true }).some((m) => m.from === from && m.to === to);
     if (!legal) return false;
-    online.sendMove(from, to);
+    online.sendMove(from, to, promotion);
     return true;
   }
-  const move = safeMove({ from, to });
+  const move = safeMove({ from, to, promotion });
   if (!move) return false;
   afterMove(move);
   return true;
@@ -716,7 +760,9 @@ function clearSelection() {
 
 function selectSquare(sq) {
   state.selected = sq;
-  state.legalTargets = state.game.moves({ square: sq, verbose: true });
+  state.legalTargets = canPremove()
+    ? premoveTargets(sq)
+    : state.game.moves({ square: sq, verbose: true });
   sounds.select();
   renderBoard();
 }
@@ -751,7 +797,8 @@ analysis.init({
 function canInteract() {
   if (state.gameOver || state.mode === 'analysis') return false;
   if (state.mode === 'online') {
-    return online.connected && state.opponentConnected && state.game.turn() === state.playerColor;
+    return online.connected && state.opponentConnected &&
+      (state.game.turn() === state.playerColor || canPremove());
   }
   return !state.engineBusy && state.game.turn() === state.playerColor;
 }
@@ -769,8 +816,12 @@ boardEl.addEventListener('pointerdown', (e) => {
   }
   if (e.button !== 0) return;
 
-  // any left click clears drawn shapes
+  // any left click clears drawn shapes and starts a fresh premove if queued
   clearShapes();
+  if (state.premove) {
+    clearPremove();
+    renderArrows();
+  }
 
   // touch: hold ~0.45 s without moving to start drawing an arrow
   if (e.pointerType === 'touch' || e.pointerType === 'pen') {
@@ -795,7 +846,9 @@ boardEl.addEventListener('pointerdown', (e) => {
   // start potential drag + click-select
   state.drag = { from: sq, moved: false, startX: e.clientX, startY: e.clientY, img: null };
   state.selected = sq;
-  state.legalTargets = state.game.moves({ square: sq, verbose: true });
+  state.legalTargets = canPremove()
+    ? premoveTargets(sq)
+    : state.game.moves({ square: sq, verbose: true });
   renderBoard();
   try { boardEl.setPointerCapture(e.pointerId); } catch { /* synthetic or stale pointer */ }
 });
@@ -950,6 +1003,7 @@ function startNewGame() {
   state.abandonedGame = false;
   state.botRated = false;
   clearSelection();
+  clearPremove();
   clearShapes();
   state.hintSquares = null;
   document.body.classList.remove('mode-online');
@@ -1056,6 +1110,7 @@ function enterOnlineGame(msg) {
   state.abandonedGame = false;
   state.engineBusy = false;
   clearSelection();
+  clearPremove();
   clearShapes();
   state.hintSquares = null;
   document.body.classList.add('mode-online');
@@ -1079,6 +1134,8 @@ function enterOnlineGame(msg) {
 function showGameOverFromServer(reason, winner, elo) {
   const iWin = winner === state.playerColor;
   state.gameOver = true;
+  clearPremove();
+  clearSelection();
   renderAll();
 
   // Elo outcome for logged-in players
@@ -1104,9 +1161,17 @@ function showGameOverFromServer(reason, winner, elo) {
 function handleOnlineMove(msg) {
   const move = safeMove({ from: msg.from, to: msg.to, promotion: msg.promotion || undefined });
   if (!move) return; // out of sync — server clock messages will correct us
+  const premove = state.premove ? { ...state.premove } : null;
   state.clocks = { w: msg.wms, b: msg.bms };
   state.clockSyncAt = Date.now();
   afterMove(move);
+
+  if (!premove) return;
+  clearPremove();
+  if (!state.gameOver && !state.game.isGameOver() && state.game.turn() === state.playerColor) {
+    tryPlayerMove(premove.from, premove.to, premove.promotion);
+  }
+  renderAll();
 }
 
 function openSetupModal(tab = 'computer') {
@@ -1120,17 +1185,31 @@ function switchTab(tab) {
   $('tab-online').classList.toggle('hidden', tab !== 'online');
 }
 
-function maybeAutoJoin() {
-  const m = /#g=([A-Z2-9]+)/i.exec(location.hash);
-  if (!m) return false;
-  const id = m[1].toUpperCase();
-  history.replaceState(null, '', location.pathname);
+function joinOnlineGame(rawCode) {
+  const id = String(rawCode || '').trim().toUpperCase();
+  if (!/^[A-Z2-9]{5}$/.test(id)) {
+    setStatus('Enter a valid 5-character game code.', 'alert');
+    return false;
+  }
+  sounds.unlock();
+  abandonOnlineGameIfRunning();
+  online.leave();
   openSetupModal('online');
+  $('online-waiting').classList.add('hidden');
   $('online-join').classList.remove('hidden');
   $('online-join').querySelector('.waiting-title').textContent = 'Joining game ' + id + '…';
   online.connect();
   online.join(id);
   return true;
+}
+
+function maybeAutoJoin() {
+  const hashMatch = /#g=([A-Z2-9]{5})/i.exec(location.hash);
+  const params = new URLSearchParams(location.search);
+  const id = String(hashMatch ? hashMatch[1] : (params.get('g') || params.get('game') || '')).toUpperCase();
+  if (!/^[A-Z2-9]{5}$/.test(id)) return false;
+  history.replaceState(null, '', location.pathname);
+  return joinOnlineGame(id);
 }
 
 online.setHandlers({
@@ -1174,6 +1253,7 @@ online.setHandlers({
   },
   onPeerLeft: () => {
     state.opponentConnected = false;
+    clearPremove();
     renderAll();
   },
   onPeerBack: () => {
@@ -1181,7 +1261,10 @@ online.setHandlers({
     renderAll();
   },
   onClose: () => {
-    if (state.mode === 'online') setStatus('Connection lost — reconnecting…', 'alert');
+    if (state.mode === 'online') {
+      clearPremove();
+      setStatus('Connection lost — reconnecting…', 'alert');
+    }
   },
   onError: (msg) => {
     const joinBox = $('online-join');
@@ -1220,16 +1303,23 @@ function bindUI() {
     online.connect();
     online.createGame(setupTc, setupColorOnline);
   });
+  $('btn-join-code').addEventListener('click', () => joinOnlineGame($('join-code').value));
+  $('join-code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') joinOnlineGame(e.target.value);
+  });
   $('btn-copy-link').addEventListener('click', async () => {
     const input = $('game-link');
     input.select();
+    let copied = false;
     try {
       await navigator.clipboard.writeText(input.value);
-      $('btn-copy-link').textContent = '✅';
-      setTimeout(() => ($('btn-copy-link').textContent = '📋'), 1200);
+      copied = true;
     } catch {
-      document.execCommand('copy');
+      try { copied = document.execCommand('copy'); } catch { copied = false; }
     }
+    $('btn-copy-link').textContent = copied ? '✅' : '⚠';
+    setStatus(copied ? 'Game link copied — send it to your friend.' : 'Select the link and copy it manually.');
+    setTimeout(() => ($('btn-copy-link').textContent = '📋'), 1400);
   });
   $('btn-cancel-wait').addEventListener('click', () => {
     online.leave();
