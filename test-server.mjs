@@ -17,21 +17,32 @@ function makeClient() {
   const waiters = [];
   ws.on('message', (raw) => {
     const msg = JSON.parse(raw.toString());
-    inbox.push(msg);
-    for (let i = waiters.length - 1; i >= 0; i--) {
-      if (waiters[i].pred(msg)) { waiters.splice(i, 1)[0].resolve(msg); }
+    const index = waiters.findIndex((waiter) => waiter.pred(msg));
+    if (index >= 0) {
+      const [waiter] = waiters.splice(index, 1);
+      clearTimeout(waiter.timer);
+      waiter.resolve(msg);
+    } else {
+      inbox.push(msg);
     }
   });
   return {
     ws,
     send: (obj) => ws.send(JSON.stringify(obj)),
-    // resolve when a FUTURE message matching pred arrives (ignores history)
-    waitFor: (pred, timeout = 8000) =>
-      new Promise((resolve, reject) => {
-        const w = { pred, resolve };
-        waiters.push(w);
-        setTimeout(() => reject(new Error('waitFor timeout')), timeout);
-      }),
+    // Consume queued messages too, so fast servers cannot win a registration race.
+    waitFor: (pred, timeout = 8000) => {
+      const index = inbox.findIndex(pred);
+      if (index >= 0) return Promise.resolve(inbox.splice(index, 1)[0]);
+      return new Promise((resolve, reject) => {
+        const waiter = { pred, resolve, timer: null };
+        waiter.timer = setTimeout(() => {
+          const i = waiters.indexOf(waiter);
+          if (i >= 0) waiters.splice(i, 1);
+          reject(new Error('waitFor timeout'));
+        }, timeout);
+        waiters.push(waiter);
+      });
+    },
     open: () => new Promise((res) => ws.on('open', res)),
     close: () => new Promise((res) => {
       if (ws.readyState >= 2) return res(); // already closing/closed
@@ -220,9 +231,11 @@ async function main() {
   await Promise.all([H.waitFor((m) => m.t === 'move'), I.waitFor((m) => m.t === 'move')]);
   check('move before disconnect ok', true);
 
-  // H disconnects; I gets peer-left
+  // H disconnects; I gets peer-left. Listen before closing because Cloudflare
+  // can deliver the close notification immediately.
+  const leftPromise = I.waitFor((m) => m.t === 'peer-left');
   await H.close();
-  const leftMsg = await I.waitFor((m) => m.t === 'peer-left');
+  const leftMsg = await leftPromise;
   check('peer-left notified to opponent', !!leftMsg);
 
   // moves by I while H is away still work (clock keeps running)
@@ -230,10 +243,11 @@ async function main() {
 
   // H reconnects with its token
   const H2 = makeClient(); await H2.open();
+  const syncPromise = H2.waitFor((m) => m.t === 'start');
+  const backPromise = I.waitFor((m) => m.t === 'peer-back');
   H2.send({ t: 'rejoin', id: createdH.id, token: createdH.token });
-  const syncH = await H2.waitFor((m) => m.t === 'start');
+  const [syncH, backMsg] = await Promise.all([syncPromise, backPromise]);
   check('rejoin restores game state (moves replayed)', syncH.color === 'b' && syncH.moves.length === 1 && syncH.moves[0] === 'e2e4');
-  const backMsg = await I.waitFor((m) => m.t === 'peer-back');
   check('peer-back notified to opponent', !!backMsg);
 
   /* ---------- abandon (New Game during a running game) ---------- */
@@ -267,8 +281,8 @@ async function main() {
   const errTc = await J.waitFor((m) => m.t === 'error');
   check('bad time control rejected', /time control/i.test(errTc.msg));
 
-  // cleanup
-  for (const c of [A, B, C, D, E, F, G, H, I, J, K, L]) { try { await c.close(); } catch {} }
+  // cleanup: terminate immediately so a close handshake cannot hold the test open
+  for (const c of [A, B, C, D, E, F, G, H, H2, I, J, K, L]) { try { c.ws.terminate(); } catch {} }
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 }

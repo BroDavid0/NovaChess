@@ -1,0 +1,17 @@
+# Only client assets are uploaded. The Worker and private server files stay private.
+.git/
+.assetsignore
+.gitignore
+.nvmrc
+data/
+node_modules/
+worker/
+test-*.mjs
+server.js
+gamedb.js
+render.yaml
+wrangler.toml
+package.json
+package-lock.json
+README.md
+*.png

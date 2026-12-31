@@ -23,20 +23,33 @@ async function get(path, headers = {}) {
 function wsClient() {
   const ws = new WebSocket(WS_URL);
   const waiters = [];
+  const inbox = [];
   ws.on('message', (raw) => {
     const msg = JSON.parse(raw.toString());
-    for (let i = waiters.length - 1; i >= 0; i--) {
-      if (waiters[i].pred(msg)) waiters.splice(i, 1)[0].resolve(msg);
-    }
+    const index = waiters.findIndex((waiter) => waiter.pred(msg));
+    if (index >= 0) {
+      const [waiter] = waiters.splice(index, 1);
+      clearTimeout(waiter.timer);
+      waiter.resolve(msg);
+    } else inbox.push(msg);
   });
   return {
     ws,
     open: () => new Promise((res) => ws.on('open', res)),
     send: (o) => ws.send(JSON.stringify(o)),
-    waitFor: (pred, timeout = 8000) => new Promise((resolve, reject) => {
-      waiters.push({ pred, resolve });
-      setTimeout(() => reject(new Error('waitFor timeout')), timeout);
-    }),
+    waitFor: (pred, timeout = 8000) => {
+      const index = inbox.findIndex(pred);
+      if (index >= 0) return Promise.resolve(inbox.splice(index, 1)[0]);
+      return new Promise((resolve, reject) => {
+        const waiter = { pred, resolve, timer: null };
+        waiter.timer = setTimeout(() => {
+          const i = waiters.indexOf(waiter);
+          if (i >= 0) waiters.splice(i, 1);
+          reject(new Error('waitFor timeout'));
+        }, timeout);
+        waiters.push(waiter);
+      });
+    },
     close: () => new Promise((res) => { if (ws.readyState >= 2) return res(); ws.on('close', res); ws.close(); }),
   };
 }
@@ -239,7 +252,7 @@ async function main() {
   const meGone = await get('/api/me', { Authorization: 'Bearer ' + su.data.token });
   check('logout invalidates token', meGone.status === 401);
 
-  for (const c of [A, B, C, D, E, F, G, H]) { try { await c.close(); } catch {} }
+  for (const c of [A, B, C, D, E, F, G, H]) { try { c.ws.terminate(); } catch {} }
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 }

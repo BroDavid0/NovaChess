@@ -6,9 +6,14 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "dev:cloudflare": "wrangler dev --local --port 8734",
+    "deploy": "wrangler deploy",
     "test": "node test-rules.mjs && node test-server.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
   }
 }

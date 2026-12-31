@@ -13,26 +13,24 @@ node server.js          # then open http://localhost:8734
 The server serves the site, hosts the online-play rooms (WebSocket) and the
 account database (JSON file in `data/`).
 
-### Permanent Render deployment
+### Free Cloudflare deployment
 
-`render.yaml` defines a Node web service and a persistent disk for `data/`. The
-service uses a paid Render plan because Render persistent disks are not available
-on the free plan. The same public URL serves the website, account API and
-WebSocket online play; no separate realtime server is needed.
+`wrangler.toml` defines a Cloudflare Worker and a Durable Object. Accounts, sessions,
+Elo history and online rooms are persisted in Durable Object storage; clocks use
+Durable Object alarms and WebSockets use the hibernation API. No paid server or disk
+is required. Cloudflare free-plan usage limits still apply.
 
-1. Push this folder to a GitHub or GitLab repository. Do not commit `data/db.json`;
-   it contains private account data and is excluded by `.gitignore`.
-2. In Render, choose **New → Blueprint** and select that repository. Render reads
-   `render.yaml` and creates the `novachess` service and its persistent disk.
-3. Deploy the service. Its public address will be `https://novachess.onrender.com`
-   (or the name you choose). If your workspace does not create disks from a
-   Blueprint, attach a disk manually at `/opt/render/project/src/data`.
-4. Existing local accounts are not uploaded automatically. The hosted site starts
-   with a fresh database unless you deliberately migrate `data/db.json` to the
-   Render disk.
+1. Run `npm install`.
+2. Run `npx wrangler login` and sign in to Cloudflare.
+3. Run `npx wrangler deploy` (or `npm run deploy`). The site is served from the
+   resulting `novachess.<account>.workers.dev` URL.
+4. For local Cloudflare testing, run `npm run dev:cloudflare` and open
+   `http://localhost:8734`.
 
-The server only serves public client assets. Account data, server source and test
-files are not publicly readable.
+The hosted database starts fresh; local accounts in `data/db.json` are not uploaded.
+Do not commit `data/db.json`, since it contains private account data. The
+`.assetsignore` file ensures that account data, server source, tests and configuration
+files are not published as static assets.
 
 ### Playing a friend online
 
@@ -133,13 +131,17 @@ js/analysis.js      replay + evaluation + best-move hints
 js/engine.js        Stockfish worker wrapper (shared by play & analysis)
 js/settings.js      board theme / piece set / sound settings (localStorage)
 js/sounds.js        WebAudio sound effects
-gamedb.js           server-side: users, sessions, Elo, game history (data/db.json)
-server.js           static files + game server (ws) + account API (http)
+gamedb.js           local Node server: users, sessions, Elo, game history (data/db.json)
+server.js           local Node static files + game server (ws) + account API (http)
+worker/index.js     Cloudflare Worker + Durable Object game/account server
+worker/db.js        Cloudflare-compatible accounts, sessions, Elo and history
+wrangler.toml       Cloudflare Worker, assets and Durable Object configuration
+.assetsignore       keeps private files out of the published static assets
 vendor/…            chess.js 1.4, Stockfish 17.1 Lite (wasm)
 pieces/<set>/*.svg  6 piece sets (cburnett, staunty, merida, alpha, leipzig, fantasy)
 test-rules.mjs      30 rule checks
 test-server.mjs     34 online-protocol checks (rooms, clocks, resign/draw/rematch)
-test-accounts.mjs   32 account/Elo/history/profile checks
+test-accounts.mjs   46 account/Elo/history/profile checks
 ```
 
 ## Tests
@@ -149,6 +151,9 @@ node test-rules.mjs      # needs no server
 node test-server.mjs     # starts against a server on :8735
 node test-accounts.mjs   # against a server on :8736
 ```
+
+To test the Cloudflare backend instead, run `npx wrangler dev --local --port 8735`
+(or `:8736` for the account suite) before those two server-dependent commands.
 
 The UI is verified end-to-end with headless Chrome (puppeteer): setup and
 front-page flows, click & drag moves, engine replies at all levels, promotion
