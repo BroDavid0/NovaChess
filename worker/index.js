@@ -88,13 +88,13 @@ export class NovaChessServer {
   }
 
   async init() {
-    const stored = await this.ctx.storage.get('db');
+    const stored = await this.ctx.storage.kv.get('db');
     this.db = stored || db.emptyDb();
     if (!this.db.users) this.db.users = {};
     if (!this.db.games) this.db.games = {};
     if (!this.db.sessions) this.db.sessions = {};
     this.rooms = {};
-    const entries = await this.ctx.storage.list({ prefix: 'room:' });
+    const entries = await this.ctx.storage.kv.list({ prefix: 'room:' });
     for (const [, value] of entries) {
       const room = deserializeRoom(value);
       this.rooms[room.id] = room;
@@ -103,11 +103,11 @@ export class NovaChessServer {
   }
 
   async saveDb() {
-    await this.ctx.storage.put('db', this.db);
+    await this.ctx.storage.kv.put('db', this.db);
   }
 
   async saveRoom(room) {
-    await this.ctx.storage.put('room:' + room.id, serializeRoom(room));
+    await this.ctx.storage.kv.put('room:' + room.id, serializeRoom(room));
   }
 
   async scheduleAlarm() {
@@ -553,7 +553,7 @@ export class NovaChessServer {
       }
       if (connected.length === 0 && now - room.lastActivity > 15 * 60000 && (!room.started || room.over)) {
         delete this.rooms[room.id];
-        await this.ctx.storage.delete('room:' + room.id);
+        await this.ctx.storage.kv.delete('room:' + room.id);
       }
     }
     await this.scheduleAlarm();

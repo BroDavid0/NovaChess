@@ -1,5 +1,7 @@
 # Only client assets are uploaded. The Worker and private server files stay private.
 .git/
+.wrangler/
+.dev.vars
 .assetsignore
 .gitignore
 .nvmrc

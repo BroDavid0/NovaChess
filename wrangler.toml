@@ -14,4 +14,4 @@ class_name = "NovaChessServer"
 
 [[migrations]]
 tag = "v1"
-new_classes = ["NovaChessServer"]
+new_sqlite_classes = ["NovaChessServer"]
