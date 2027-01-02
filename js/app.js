@@ -85,8 +85,11 @@ function isPromotion(from, to) {
 }
 
 function canPremove() {
-  return state.mode === 'online' && !state.gameOver && online.connected && state.opponentConnected &&
-    state.game.turn() !== state.playerColor;
+  if (state.gameOver) return false;
+  if (state.mode !== 'online' && state.mode !== 'local') return false;
+  if (state.game.turn() === state.playerColor) return false;
+  if (state.mode === 'online') return online.connected && state.opponentConnected;
+  return true; // vs the computer: it is the bot's turn, so a premove can be queued
 }
 
 function clearPremove() {
@@ -122,6 +125,23 @@ function tryPremove(from, to) {
   sounds.select();
   renderAll();
   return true;
+}
+
+// Play the queued premove once it is our turn again. Returns true if a move was
+// played. In online games the server still validates it; here we also make sure
+// it is legal in the new position and drop it otherwise.
+function runQueuedPremove() {
+  if (!state.premove) return false;
+  if (state.gameOver || state.game.isGameOver()) { clearPremove(); renderAll(); return false; }
+  if (state.game.turn() !== state.playerColor) return false;
+  const p = { ...state.premove };
+  clearPremove();
+  const ok = tryPlayerMove(p.from, p.to, p.promotion);
+  if (!ok && !state.gameOver) {
+    setStatus('Premove cancelled — it was not legal after the opponent’s move.', 'alert');
+    renderAll();
+  }
+  return ok;
 }
 
 /* ================= Board rendering ================= */
@@ -424,6 +444,8 @@ function updateStatus() {
     setStatus('Draw.', 'good');
   } else if (g.isCheck()) {
     setStatus(g.turn() === state.playerColor ? 'Check! Your king is under attack.' : 'Check! Computer is in check.', 'alert');
+  } else if (state.premove) {
+    setStatus(`Premove queued: ${state.premove.from} → ${state.premove.to} — waiting for the computer…`);
   } else if (state.engineBusy) {
     setStatus('Computer is thinking…');
   } else {
@@ -495,6 +517,11 @@ function afterMove(move) {
   state.gameOver = checkGameEnd();
   renderAll();
 
+  if (!state.gameOver && state.premove) {
+    // a premove was queued while the computer/opponent was moving
+    runQueuedPremove();
+    return;
+  }
   if (!state.gameOver && state.game.turn() !== state.playerColor) {
     engineMove();
   }
@@ -568,8 +595,8 @@ function tryPlayerMove(from, to, promotion) {
     if (!online.connected || !state.opponentConnected) return false;
     if (state.game.turn() !== state.playerColor) return tryPremove(from, to);
   } else {
+    if (state.game.turn() !== state.playerColor) return tryPremove(from, to);
     if (state.engineBusy) return false;
-    if (state.game.turn() !== state.playerColor) return false;
   }
   const piece = state.game.get(from);
   if (!piece || piece.color !== state.playerColor) return false;
@@ -800,7 +827,7 @@ function canInteract() {
     return online.connected && state.opponentConnected &&
       (state.game.turn() === state.playerColor || canPremove());
   }
-  return !state.engineBusy && state.game.turn() === state.playerColor;
+  return (state.game.turn() === state.playerColor && !state.engineBusy) || canPremove();
 }
 
 boardEl.addEventListener('contextmenu', (e) => e.preventDefault());

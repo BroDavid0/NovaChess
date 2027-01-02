@@ -71,8 +71,9 @@ cards. Reachable any time by clicking the NovaChess logo/name in the top bar.
   not a generic "You"
 - Time controls with increments; resign, draw offer/decline, rematch with
   swapped colors
-- **Premoves**: queue one move while your opponent is thinking, see its arrow,
-  and have it play automatically when legal; it cancels if the position changes
+- **Premoves**: queue one move while your opponent (friend or the computer) is
+  thinking, see its arrow, and have it play automatically when legal; it cancels
+  if the position changes and is cleared by a new game
 - Join a friend by shared link, `?g=CODE` link, or by typing the 5-character code
 - Pressing **New Game** during a live game loses it by abandonment
 
